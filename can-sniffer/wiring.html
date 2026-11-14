@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff;font-family:"DejaVu Sans",sans-serif}
+text{font-family:"DejaVu Sans",sans-serif}
+</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1060" viewBox="0 0 1500 1060">
+  <rect width="1500" height="1060" fill="#ffffff"/>
+  <text x="750" y="48" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-size="32" font-weight="bold" fill="#111">ربط كيت الـ CAN</text>
+  <text x="750" y="84" text-anchor="middle" font-size="22" fill="#333">ESP32  +  Level Converter  +  MCP2515</text>
+  <text x="750" y="120" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-size="19" fill="#555">كل واير خط مستقيم بنفس اللون — اربط حسب اسم البن المكتوب على القطعة</text>
+
+  <!-- ===== boxes ===== -->
+  <!-- ESP32 -->
+  <rect x="60" y="150" width="240" height="640" rx="14" fill="#1b1b1b"/>
+  <text x="180" y="200" text-anchor="middle" font-size="28" font-weight="bold" fill="#fff">ESP32</text>
+  <text x="180" y="230" text-anchor="middle" font-size="16" fill="#bbb">NodeMCU ESP-32S</text>
+  <rect x="140" y="760" width="80" height="22" rx="4" fill="#888"/><text x="180" y="777" text-anchor="middle" font-size="14" fill="#fff">USB</text>
+
+  <!-- Level converter -->
+  <rect x="560" y="250" width="200" height="460" rx="12" fill="#1f4fa8"/>
+  <text x="660" y="232" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f4fa8">محوّل الفولتية</text>
+  <text x="600" y="690" text-anchor="middle" font-size="15" fill="#cfe0ff">3.3V</text>
+  <text x="720" y="690" text-anchor="middle" font-size="15" fill="#cfe0ff">5V</text>
+  <line x1="660" y1="270" x2="660" y2="670" stroke="#7fa2e6" stroke-dasharray="6 6"/>
+
+  <!-- MCP2515 -->
+  <rect x="980" y="200" width="230" height="510" rx="12" fill="#1f4fa8"/>
+  <text x="1095" y="182" text-anchor="middle" font-size="24" font-weight="bold" fill="#1f4fa8">MCP2515</text>
+  <text x="1095" y="690" text-anchor="middle" font-size="15" fill="#cfe0ff">HW-184</text>
+  <!-- screw terminal -->
+  <rect x="1180" y="300" width="50" height="130" rx="6" fill="#2a7de1" stroke="#0b3d91" stroke-width="2"/>
+  <circle cx="1205" cy="335" r="12" fill="#ddd" stroke="#555"/><circle cx="1205" cy="395" r="12" fill="#ddd" stroke="#555"/>
+  <text x="1160" y="341" text-anchor="end" font-size="20" font-weight="bold" fill="#fff">H</text>
+  <text x="1160" y="401" text-anchor="end" font-size="20" font-weight="bold" fill="#fff">L</text>
+  <!-- J1 -->
+  <rect x="1090" y="600" width="60" height="30" rx="4" fill="#f2c200"/>
+  <text x="1120" y="621" text-anchor="middle" font-size="15" font-weight="bold" fill="#000">J1</text>
+  <text x="1120" y="655" text-anchor="middle" font-size="14" fill="#ffd9d9">شيل الغطاء</text>
+
+  <!-- OBD -->
+  <path d="M1330 300 h130 v210 h-130 z" fill="#333"/>
+  <text x="1395" y="285" text-anchor="middle" font-size="22" font-weight="bold" fill="#333">OBD2</text>
+  <text x="1395" y="530" text-anchor="middle" font-size="14" fill="#555">(الأسلاك بعد قص الـ DB9)</text>
+
+  <!-- ===== wires ===== -->
+  <g stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- INT: not connected -->
+    <!-- SCK -->  <path d="M300 300 H560 M760 300 H980" stroke="#f2c200"/>
+    <!-- SI -->   <path d="M300 370 H560 M760 370 H980" stroke="#1aa34a"/>
+    <!-- SO -->   <path d="M300 440 H560 M760 440 H980" stroke="#1e6fe0"/>
+    <!-- CS -->   <path d="M300 510 H560 M760 510 H980" stroke="#8e44ad"/>
+    <!-- GND -->  <path d="M300 580 H560 M760 580 H980" stroke="#000"/>
+    <!-- 3V3 -->  <path d="M300 650 H560" stroke="#ff8c00"/>
+    <!-- 5V -->   <path d="M300 740 H870 V650 H760 M870 650 H980" stroke="#e01b1b"/>
+    <!-- CAN H / L -->
+    <path d="M1217 335 H1330" stroke="#e67e22"/>
+    <path d="M1217 395 H1330" stroke="#16a085"/>
+    <!-- OBD GND to GND line (hop over 5V) -->
+    <path d="M1330 465 H1260 V850 H930 V662 a12 12 0 0 0 0 -24 V580" stroke="#000"/>
+  </g>
+  <circle cx="870" cy="650" r="9" fill="#e01b1b"/>
+  <circle cx="930" cy="580" r="9" fill="#000"/>
+
+  <!-- ===== pin labels ===== -->
+  <g font-size="19" font-weight="bold">
+    <!-- ESP32 side -->
+    <g fill="#fff" text-anchor="end">
+      <text x="290" y="307">P18</text><text x="290" y="377">P23</text><text x="290" y="447">P19</text>
+      <text x="290" y="517">P5</text><text x="290" y="587">GND</text><text x="290" y="657">3V3</text>
+      <text x="290" y="747">5V</text>
+    </g>
+    <!-- converter LV -->
+    <g fill="#fff" text-anchor="start">
+      <text x="570" y="307">LV1</text><text x="570" y="377">LV2</text><text x="570" y="447">LV3</text>
+      <text x="570" y="517">LV4</text><text x="570" y="587">GND</text><text x="570" y="657">LV</text>
+    </g>
+    <!-- converter HV -->
+    <g fill="#fff" text-anchor="end">
+      <text x="750" y="307">HV1</text><text x="750" y="377">HV2</text><text x="750" y="447">HV3</text>
+      <text x="750" y="517">HV4</text><text x="750" y="587">GND</text><text x="750" y="657">HV</text>
+    </g>
+    <!-- MCP side -->
+    <g fill="#fff" text-anchor="start">
+      <text x="990" y="247" fill="#ffb3b3">INT ✗</text>
+      <text x="990" y="307">SCK</text><text x="990" y="377">SI</text><text x="990" y="447">SO</text>
+      <text x="990" y="517">CS</text><text x="990" y="587">GND</text><text x="990" y="657">VCC</text>
+    </g>
+    <!-- OBD -->
+    <g fill="#fff" text-anchor="start">
+      <text x="1345" y="341">Pin 6</text><text x="1345" y="401">Pin 14</text><text x="1345" y="471">Pin 5</text>
+    </g>
+  </g>
+  <!-- pin dots -->
+  <g fill="#ddd" stroke="#555" stroke-width="2">
+    <circle cx="300" cy="300" r="6"/><circle cx="300" cy="370" r="6"/><circle cx="300" cy="440" r="6"/><circle cx="300" cy="510" r="6"/><circle cx="300" cy="580" r="6"/><circle cx="300" cy="650" r="6"/><circle cx="300" cy="740" r="6"/>
+    <circle cx="560" cy="300" r="6"/><circle cx="560" cy="370" r="6"/><circle cx="560" cy="440" r="6"/><circle cx="560" cy="510" r="6"/><circle cx="560" cy="580" r="6"/><circle cx="560" cy="650" r="6"/>
+    <circle cx="760" cy="300" r="6"/><circle cx="760" cy="370" r="6"/><circle cx="760" cy="440" r="6"/><circle cx="760" cy="510" r="6"/><circle cx="760" cy="580" r="6"/><circle cx="760" cy="650" r="6"/>
+    <circle cx="980" cy="240" r="6"/><circle cx="980" cy="300" r="6"/><circle cx="980" cy="370" r="6"/><circle cx="980" cy="440" r="6"/><circle cx="980" cy="510" r="6"/><circle cx="980" cy="580" r="6"/><circle cx="980" cy="650" r="6"/>
+    <circle cx="1330" cy="335" r="6"/><circle cx="1330" cy="395" r="6"/><circle cx="1330" cy="465" r="6"/>
+  </g>
+
+  <!-- wire tags (Arabic) -->
+  <g font-size="16" text-anchor="middle" fill="#333">
+    <text x="430" y="290">SCK</text><text x="870" y="290">SCK</text>
+    <text x="430" y="360">SI</text><text x="870" y="360">SI</text>
+    <text x="430" y="430">SO</text><text x="870" y="430">SO</text>
+    <text x="430" y="500">CS</text><text x="870" y="500">CS</text>
+    <text x="430" y="570">أرضي</text><text x="855" y="570">أرضي</text>
+    <text x="430" y="640">3.3 فولت</text>
+    <text x="580" y="730">5 فولت</text>
+    <text x="1275" y="325">CAN-H</text><text x="1275" y="385">CAN-L</text>
+    <text x="1100" y="840">أرضي السيارة</text>
+  </g>
+
+  <!-- legend / notes -->
+  <g font-size="19" fill="#111" text-anchor="start" direction="rtl" unicode-bidi="embed">
+    <text x="1440" y="915">● النقطة الملوّنة = وصلة (مثلاً على خط الـ breadboard)  —  القوس الصغير = عبور بدون اتصال</text>
+    <text x="1440" y="950">● INT بالـ MCP2515 ما يحتاج ربط  —  وشيل غطاء الجمبر J1</text>
+    <text x="1440" y="985">● ترتيب البنات على القطع الحقيقية يختلف عن الرسم: اربط حسب الاسم المكتوب</text>
+    <text x="1440" y="1020">● GND بجهتي المحوّل موصولة من الداخل  —  الكهرباء من USB اللابتوب فقط</text>
+  </g>
+</svg>
+</body></html>
