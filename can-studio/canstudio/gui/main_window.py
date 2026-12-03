@@ -15,7 +15,9 @@ from .. import i18n
 from ..bus_manager import BusManager
 from ..i18n import QUICK_MARKERS, scenario_names, tr
 from ..live_model import LiveModel
-from ..recorder import Recorder, default_db_path
+from ..drivers import BusConfig
+from ..recorder import Recorder, Store, default_db_path
+from .cars_dialog import CarsDialog
 from .connect_dialog import ConnectDialog
 from .live_view import LiveView
 from .sessions_view import SessionsView, fmt_dur
@@ -24,7 +26,7 @@ from .sessions_view import SessionsView, fmt_dur
 class MainWindow(QMainWindow):
     def __init__(self, db_path: str | None = None) -> None:
         super().__init__()
-        self.setWindowTitle(tr("app_title") + " — Phase 1")
+        self.setWindowTitle(tr("app_title"))
         self.resize(1400, 850)
         self.db_path = str(db_path or default_db_path())
 
@@ -33,6 +35,8 @@ class MainWindow(QMainWindow):
         self.live_sink = self.mgr.add_sink(maxlen=200_000)
         self.rec_sink = None
         self.recorder = Recorder(self.db_path)
+        self.store = Store(self.db_path)
+        self.car_id: int | None = None
         self._shown_errors: set = set()
         self._fps = 0.0
         self._last_total = 0
@@ -46,6 +50,7 @@ class MainWindow(QMainWindow):
         self.banner.setAlignment(Qt.AlignCenter)
         self.banner.setStyleSheet("background:#1b5e20;color:white;font-weight:bold;padding:4px;")
         cl.addWidget(self.banner)
+        cl.addLayout(self._build_car_bar())
 
         self.tabs = QTabWidget()
         cl.addWidget(self.tabs, 1)
@@ -60,6 +65,7 @@ class MainWindow(QMainWindow):
         self._build_devices_dock()
         self._build_record_dock()
         self._build_menu()
+        self._load_cars(select=self._remembered_car())
 
         self.stat_lbl = QLabel()
         self.statusBar().addPermanentWidget(self.stat_lbl)
@@ -90,6 +96,100 @@ class MainWindow(QMainWindow):
         ab = QAction(tr("about"), self)
         ab.triggered.connect(lambda: QMessageBox.information(self, tr("about"), tr("about_text")))
         hm.addAction(ab)
+
+    # ============================================================== cars
+    def _build_car_bar(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        lbl = QLabel(tr("car"))
+        lbl.setStyleSheet("font-weight:bold;")
+        row.addWidget(lbl)
+        self.car_combo = QComboBox()
+        self.car_combo.setMinimumWidth(260)
+        self.car_combo.activated.connect(self._car_chosen)
+        row.addWidget(self.car_combo)
+        for key, fn in (("cars_manage", self.manage_cars), ("save_devices", self.save_devices),
+                        ("connect_saved", self.connect_saved)):
+            b = QPushButton(tr(key))
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        row.addStretch(1)
+        return row
+
+    def _remembered_car(self) -> int | None:
+        v = QSettings("KarmaCAN", "CANStudio").value("car_id")
+        try:
+            return int(v) if v is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    def _load_cars(self, select: int | None = None) -> None:
+        cars = self.store.cars()
+        ids = [c["id"] for c in cars]
+        if select not in ids:
+            select = self.car_id if self.car_id in ids else ids[0]
+        self.car_combo.blockSignals(True)
+        self.car_combo.clear()
+        for c in cars:
+            self.car_combo.addItem(c["name"] + (f"  ({c['model']})" if c["model"] else ""), c["id"])
+        self.car_combo.setCurrentIndex(ids.index(select))
+        self.car_combo.blockSignals(False)
+        self._apply_car(select)
+
+    def _apply_car(self, car_id: int) -> None:
+        self.car_id = car_id
+        QSettings("KarmaCAN", "CANStudio").setValue("car_id", car_id)
+        car = self.store.car(car_id)
+        self.setWindowTitle(f"{tr('app_title')} — {car['name'] if car else ''}")
+        self.sessions_view.set_car(car_id)
+
+    def _car_chosen(self, index: int) -> None:
+        new_id = self.car_combo.itemData(index)
+        if new_id == self.car_id:
+            return
+        back = self.car_combo.findData(self.car_id)
+        if self.recorder.active:
+            QMessageBox.warning(self, tr("record"), tr("switch_while_rec"))
+            self.car_combo.setCurrentIndex(back)
+            return
+        if self.mgr.buses:
+            if QMessageBox.question(self, tr("car"), tr("switch_disconnect")) != QMessageBox.Yes:
+                self.car_combo.setCurrentIndex(back)
+                return
+            self.mgr.disconnect_all()
+        self.live_sink.clear()           # drop frames from the previous car
+        self.live_view.reset_all()
+        self._last_total = 0
+        self._apply_car(new_id)
+        saved = self.store.car_buses(new_id)
+        car = self.store.car(new_id)
+        if saved and QMessageBox.question(
+                self, tr("car"), tr("switch_connect_saved", name=car["name"], n=len(saved))) \
+                == QMessageBox.Yes:
+            self.connect_saved()
+        self._refresh_devices()
+
+    def manage_cars(self) -> None:
+        CarsDialog(self.store, self).exec()
+        self._load_cars(select=self.car_id)
+
+    def save_devices(self) -> None:
+        buses = [st.cfg.to_dict() for st in self.mgr.buses.values()]
+        self.store.save_car_buses(self.car_id, buses)
+        car = self.store.car(self.car_id)
+        QMessageBox.information(self, tr("car"),
+                                tr("saved_devices_n", n=len(buses), name=car["name"]))
+
+    def connect_saved(self) -> None:
+        saved = self.store.car_buses(self.car_id)
+        if not saved:
+            QMessageBox.information(self, tr("car"), tr("no_saved_devices"))
+            return
+        for b in saved:
+            if b["name"] in self.mgr.buses:
+                continue
+            self.mgr.connect(BusConfig(b["name"], b["kind"], b["channel"] or "",
+                                       int(b["bitrate"] or 0), listen_only=True))
+        self._refresh_devices()
 
     def _build_devices_dock(self) -> None:
         w = QWidget()
@@ -233,7 +333,7 @@ class MainWindow(QMainWindow):
             f"{scen} {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}"
         self.rec_sink = self.mgr.add_sink(maxlen=2_000_000)
         self.recorder.start(self.rec_sink, name, scen, self.notes.text().strip(),
-                            [s.cfg.to_dict() for s in connected])
+                            [s.cfg.to_dict() for s in connected], car_id=self.car_id)
         self.btn_rec.setText(tr("rec_stop"))
         self.btn_rec.setStyleSheet("background:#c62828;color:white;font-weight:bold;")
         self.sess_name.clear()

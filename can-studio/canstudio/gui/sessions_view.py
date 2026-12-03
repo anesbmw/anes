@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
                                QListWidget, QMessageBox, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -22,6 +22,7 @@ class SessionsView(QWidget):
     def __init__(self, db_path: str) -> None:
         super().__init__()
         self.store = Store(db_path)
+        self.car_id: int | None = None
         lay = QVBoxLayout(self)
         bar = QHBoxLayout()
         lay.addLayout(bar)
@@ -34,13 +35,16 @@ class SessionsView(QWidget):
             btn.clicked.connect(fn)
             bar.addWidget(btn)
         bar.addStretch(1)
+        self.all_cars = QCheckBox(tr("all_cars"))
+        self.all_cars.toggled.connect(self.refresh)
+        bar.addWidget(self.all_cars)
 
         split = QSplitter(Qt.Horizontal)
         lay.addWidget(split, 1)
-        self.table = QTableWidget(0, 8)
+        self.table = QTableWidget(0, 9)
         self.table.setHorizontalHeaderLabels(
-            ["#", tr("col_name"), tr("col_scenario"), tr("col_start"), tr("col_duration"),
-             tr("col_frames"), tr("col_markers"), tr("notes")])
+            ["#", tr("col_name"), tr("col_car"), tr("col_scenario"), tr("col_start"),
+             tr("col_duration"), tr("col_frames"), tr("col_markers"), tr("notes")])
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -61,13 +65,19 @@ class SessionsView(QWidget):
         lay.addWidget(QLabel(tr("db_path", p=db_path)))
         self.refresh()
 
+    def set_car(self, car_id: int | None) -> None:
+        self.car_id = car_id
+        self.refresh()
+        self.markers.clear()
+
     def refresh(self) -> None:
-        rows = self.store.sessions()
+        rows = self.store.sessions(None if self.all_cars.isChecked() else self.car_id)
         self.table.setRowCount(len(rows))
         for r, s in enumerate(rows):
             start = dt.datetime.fromtimestamp(s["started"]).strftime("%Y-%m-%d %H:%M:%S")
             dur = fmt_dur((s["ended"] or s["started"]) - s["started"])
-            vals = [s["id"], s["name"], s["scenario"] or "", start, dur, s["frames"],
+            vals = [s["id"], s["name"], s["car"] or "", s["scenario"] or "", start, dur,
+                    s["frames"],
                     s["markers"], s["notes"] or ""]
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(str(v))

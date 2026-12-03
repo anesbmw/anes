@@ -85,3 +85,30 @@ def test_recorder_and_exports(tmp_path):
     msgs = list(can.LogReader(str(tmp_path / "c.log")))
     assert len(msgs) == n3
     assert (tmp_path / "a_markers.csv").read_text().count("\n") == 2
+
+
+def test_cars_and_migration(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.db"
+    # a phase-1 database: sessions without car_id
+    old = sqlite3.connect(db)
+    old.executescript("""CREATE TABLE sessions(id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL, scenario TEXT, notes TEXT, started REAL NOT NULL, ended REAL,
+        frame_count INTEGER DEFAULT 0);
+        INSERT INTO sessions(name, started) VALUES('old one', 1.0);""")
+    old.commit()
+    old.close()
+    st = Store(db)
+    cars = st.cars()
+    assert len(cars) == 1 and cars[0]["name"].startswith("Karma") and cars[0]["sessions"] == 1
+    karma = cars[0]["id"]
+    other = st.add_car("Tahoe", "L99 test", "", "")
+    st.save_car_buses(other, [{"name": "HS", "kind": "demo", "channel": "1", "bitrate": 500000}])
+    assert st.car_buses(other)[0]["name"] == "HS" and st.car_buses(karma) == []
+    st.db.execute("INSERT INTO sessions(name, started, car_id) VALUES('t', 2.0, ?)", (other,))
+    st.db.commit()
+    assert [s["name"] for s in st.sessions(other)] == ["t"]
+    assert [s["name"] for s in st.sessions(karma)] == ["old one"]
+    assert len(st.sessions()) == 2
+    st.delete_car(other)
+    assert len(st.sessions()) == 1 and len(st.cars()) == 1

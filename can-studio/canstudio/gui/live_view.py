@@ -26,7 +26,7 @@ def mono_font() -> QFont:
 
 
 def fade(color: QColor, age: float) -> QColor:
-    a = max(0.0, 1.0 - age / FADE_S)
+    a = min(1.0, max(0.0, 1.0 - age / FADE_S))
     c = QColor(color)
     c.setAlphaF(0.15 + 0.85 * a)
     return c
@@ -327,6 +327,15 @@ class LiveView(QWidget):
     def _clear_baseline(self) -> None:
         self.live.clear_baseline()
         self.only_changed.setChecked(False)
+
+    def reset_all(self) -> None:
+        """New car: forget everything (rows, noise, baseline, bus list)."""
+        self.btn_learn.setChecked(False)
+        self.live.clear_baseline()
+        self.only_changed.setChecked(False)
+        while self.bus_combo.count() > 1:
+            self.bus_combo.removeItem(1)
+        self._clear()
 
     def _clear(self) -> None:
         self.live.clear()

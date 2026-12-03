@@ -5,6 +5,9 @@ One database file holds every session:
   markers(id, session_id, t, label)
   frames(session_id, t, bus, can_id, ext, dlc, data, rx)
   session_buses(session_id, bus, kind, channel, bitrate)
+  cars(id, name, model, vin, notes, created)       one row per vehicle
+  car_buses(car_id, name, kind, channel, bitrate)  saved devices per vehicle
+Every session belongs to one car (sessions.car_id).
 """
 from __future__ import annotations
 
@@ -37,7 +40,30 @@ CREATE TABLE IF NOT EXISTS frames(
 CREATE INDEX IF NOT EXISTS frames_session_t ON frames(session_id, t);
 CREATE TABLE IF NOT EXISTS session_buses(
   session_id INTEGER NOT NULL, bus TEXT, kind TEXT, channel TEXT, bitrate INTEGER);
+CREATE TABLE IF NOT EXISTS cars(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE, model TEXT, vin TEXT, notes TEXT, created REAL);
+CREATE TABLE IF NOT EXISTS car_buses(
+  car_id INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL,
+  channel TEXT, bitrate INTEGER);
 """
+
+DEFAULT_CAR = ("Karma Revero GS-6", "EREV -> LS3/L99 + 6L80E")
+
+
+def migrate(db: sqlite3.Connection) -> None:
+    """Upgrade older databases (phase 1 had no cars)."""
+    db.executescript(SCHEMA)
+    cols = [r[1] for r in db.execute("PRAGMA table_info(sessions)")]
+    with db:
+        if "car_id" not in cols:
+            db.execute("ALTER TABLE sessions ADD COLUMN car_id INTEGER")
+        if db.execute("SELECT COUNT(*) FROM cars").fetchone()[0] == 0:
+            import time as _t
+            db.execute("INSERT INTO cars(name, model, notes, created) VALUES(?,?,?,?)",
+                       (DEFAULT_CAR[0], DEFAULT_CAR[1], "", _t.time()))
+        first = db.execute("SELECT MIN(id) FROM cars").fetchone()[0]
+        db.execute("UPDATE sessions SET car_id=? WHERE car_id IS NULL", (first,))
 
 
 def default_db_path() -> Path:
@@ -52,17 +78,69 @@ class Store:
     def __init__(self, path: Path | str) -> None:
         self.path = str(path)
         self.db = sqlite3.connect(self.path, check_same_thread=False)
-        self.db.executescript(SCHEMA)
+        migrate(self.db)
 
     def close(self) -> None:
         self.db.close()
 
-    def sessions(self) -> list[dict]:
+    # -------------------------------------------------------------- cars
+    def cars(self) -> list[dict]:
         cur = self.db.execute(
-            "SELECT s.id, s.name, s.scenario, s.notes, s.started, s.ended, s.frame_count,"
-            " (SELECT COUNT(*) FROM markers m WHERE m.session_id = s.id)"
-            " FROM sessions s ORDER BY s.id DESC")
-        keys = ("id", "name", "scenario", "notes", "started", "ended", "frames", "markers")
+            "SELECT c.id, c.name, c.model, c.vin, c.notes,"
+            " (SELECT COUNT(*) FROM sessions s WHERE s.car_id = c.id)"
+            " FROM cars c ORDER BY c.name")
+        keys = ("id", "name", "model", "vin", "notes", "sessions")
+        return [dict(zip(keys, r)) for r in cur.fetchall()]
+
+    def car(self, car_id: int) -> dict | None:
+        return next((c for c in self.cars() if c["id"] == car_id), None)
+
+    def add_car(self, name: str, model: str = "", vin: str = "", notes: str = "") -> int:
+        with self.db:
+            cur = self.db.execute(
+                "INSERT INTO cars(name, model, vin, notes, created) VALUES(?,?,?,?,?)",
+                (name.strip(), model, vin, notes, time.time()))
+        return cur.lastrowid
+
+    def update_car(self, car_id: int, name: str, model: str, vin: str, notes: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE cars SET name=?, model=?, vin=?, notes=? WHERE id=?",
+                            (name.strip(), model, vin, notes, car_id))
+
+    def delete_car(self, car_id: int) -> None:
+        """Deletes the car AND all of its sessions."""
+        for (sid,) in self.db.execute("SELECT id FROM sessions WHERE car_id=?",
+                                      (car_id,)).fetchall():
+            self.delete_session(sid)
+        with self.db:
+            self.db.execute("DELETE FROM car_buses WHERE car_id=?", (car_id,))
+            self.db.execute("DELETE FROM cars WHERE id=?", (car_id,))
+
+    def car_buses(self, car_id: int) -> list[dict]:
+        cur = self.db.execute("SELECT name, kind, channel, bitrate FROM car_buses"
+                              " WHERE car_id=? ORDER BY rowid", (car_id,))
+        return [dict(zip(("name", "kind", "channel", "bitrate"), r)) for r in cur.fetchall()]
+
+    def save_car_buses(self, car_id: int, buses: list[dict]) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM car_buses WHERE car_id=?", (car_id,))
+            self.db.executemany(
+                "INSERT INTO car_buses(car_id, name, kind, channel, bitrate) VALUES(?,?,?,?,?)",
+                [(car_id, b["name"], b["kind"], b["channel"], b["bitrate"]) for b in buses])
+
+    # ---------------------------------------------------------- sessions
+    def sessions(self, car_id: int | None = None) -> list[dict]:
+        q = ("SELECT s.id, s.name, s.scenario, s.notes, s.started, s.ended, s.frame_count,"
+             " (SELECT COUNT(*) FROM markers m WHERE m.session_id = s.id),"
+             " s.car_id, c.name"
+             " FROM sessions s LEFT JOIN cars c ON c.id = s.car_id")
+        args: tuple = ()
+        if car_id is not None:
+            q += " WHERE s.car_id = ?"
+            args = (car_id,)
+        cur = self.db.execute(q + " ORDER BY s.id DESC", args)
+        keys = ("id", "name", "scenario", "notes", "started", "ended", "frames", "markers",
+                "car_id", "car")
         return [dict(zip(keys, r)) for r in cur.fetchall()]
 
     def markers(self, session_id: int) -> list[tuple[float, str]]:
@@ -177,14 +255,15 @@ class Recorder:
         return self.session_id is not None
 
     def start(self, sink: deque, name: str, scenario: str, notes: str,
-              buses: list[dict]) -> int:
+              buses: list[dict], car_id: int | None = None) -> int:
         if self.active:
             raise RuntimeError("already recording")
         db = sqlite3.connect(self.path)
         self.started = time.time()
         with db:
-            cur = db.execute("INSERT INTO sessions(name, scenario, notes, started) VALUES(?,?,?,?)",
-                             (name, scenario, notes, self.started))
+            cur = db.execute("INSERT INTO sessions(name, scenario, notes, started, car_id)"
+                             " VALUES(?,?,?,?,?)",
+                             (name, scenario, notes, self.started, car_id))
             sid = cur.lastrowid
             for b in buses:
                 db.execute("INSERT INTO session_buses VALUES(?,?,?,?,?)",
